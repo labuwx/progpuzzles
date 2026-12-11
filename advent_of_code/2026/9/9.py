@@ -46,39 +46,92 @@ def timer(tiles):
     return s
 
 
-def determ(tiles):
-    q = deque(tiles.keys())
-    while q:
-        crd = q.popleft()
-        if crd not in tiles:
-            continue
+class UF:
+    def __init__(self, n):
+        self._l = [[None, 0] for x in range(n)]
+        self._ncomp = n
 
-        ds_fix, ds_pos = tiles[crd]
-        if len(ds_fix) >= 2:
-            assert len(ds_fix) == 2
-            assert len(ds_pos) == 0
-            continue
+    def find(self, i):
+        j = i
+        while self._l[j][0] != None:
+            j = self._l[j][0]
 
-        ds_fix_, ds_pos_ = set(ds_fix), set()
-        for d in ds_pos:
-            crn = tadd(crd, d)
-            if crn not in tiles or inv(d) not in (tiles[crn][0] | tiles[crn][1]):
+        while self._l[i][0] != None:
+            self._l[i][0], i = j, self._l[i][0]
+
+        return j
+
+    def union(self, i, j):
+        ir, jr = self.find(i), self.find(j)
+        if ir == jr:
+            return
+
+        self._ncomp -= 1
+
+        if self._l[ir][1] < self._l[jr][1]:
+            ir, jr = jr, ir
+
+        self._l[jr][0] = ir
+        if self._l[ir][1] == self._l[jr][1]:
+            self._l[ir][1] += 1
+
+    def ncomp(self):
+        return self._ncomp
+
+
+def solve(tiles, full_solve):
+    tiles = dict(tiles)
+
+    LI = {crd: i for i, crd in enumerate(tiles.keys())}
+    comps = UF(len(LI))
+    find_comp = lambda crd: comps.find(LI[crd])
+    merge_comp = lambda crd1, crd2: comps.union(LI[crd1], LI[crd2])
+
+    rep_cnt = 0
+    while rep_cnt < (len(tiles) if full_solve else 1):
+        q = deque(tiles.keys())
+        while q:
+            crd = q.popleft()
+            if crd not in tiles:
                 continue
-            if inv(d) in tiles[crn][0]:
-                ds_fix_.add(d)
-            else:
-                ds_pos_.add(d)
 
-        if len(ds_fix_) + len(ds_pos_) <= 2:
-            ds_fix_ |= ds_pos_
+            ds_fix, ds_pos = tiles[crd]
+            if len(ds_fix) >= 2:
+                assert len(ds_fix) == 2
+                assert len(ds_pos) == 0
+                continue
 
-        if len(ds_fix_) == 2:
-            ds_pos_ = set()
+            ds_fix_, ds_pos_ = set(ds_fix), set()
+            for d in ds_pos:
+                crn = tadd(crd, d)
+                if crn not in tiles or inv(d) not in (tiles[crn][0] | tiles[crn][1]):
+                    continue
+                if (
+                    full_solve
+                    and comps.ncomp() > 1
+                    and find_comp(crd) == find_comp(crn)
+                    and inv(d) not in tiles[crn][0]
+                ):
+                    continue
+                if inv(d) in tiles[crn][0]:
+                    ds_fix_.add(d)
+                else:
+                    ds_pos_.add(d)
 
-        tiles[crd] = (ds_fix_, ds_pos_)
+            if len(ds_fix_) + len(ds_pos_) <= 2:
+                ds_fix_ |= ds_pos_
 
-        if len(ds_pos_) < len(ds_pos):
-            q.extend(tadd(crd, d) for d in dirs)
+            for d in ds_fix_:
+                merge_comp(crd, tadd(crd, d))
+
+            if len(ds_fix_) == 2:
+                rep_cnt += 1
+                ds_pos_ = set()
+
+            tiles[crd] = (ds_fix_, ds_pos_)
+
+            if len(ds_pos_) < len(ds_pos):
+                q.extend(tadd(crd, d) for d in dirs)
 
     return tiles
 
@@ -92,15 +145,15 @@ def main():
     for y, l in enumerate(input):
         for x, c in enumerate(l):
             if c in c2d:
-                tiles[(x, y)] = (c2d[c], set())
+                tiles[(x, y)] = (set(), c2d[c])
             elif c == '.':
                 tiles[(x, y)] = (set(), dirs)
 
-    determ(tiles)
-    s1 = timer(tiles)
+    s1 = timer(solve(tiles, full_solve=False))
+    s2 = timer(solve(tiles, full_solve=True))
 
     print(s1)
-    # print(s2)
+    print(s2)
 
 
 main()
